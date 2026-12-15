@@ -25,8 +25,8 @@ page, and an agent that picks nothing stays in Default.
 
 - BrowserOS neo installed and opened at least once (0.51.1.3 or newer).
 - Git, and the GitHub CLI signed in with access to this repo (`gh auth login`). With it, the
-  installer downloads the prebuilt server for your commit (Linux x64, macOS arm64 and x64,
-  Windows x64) and needs nothing else.
+  installer downloads the prebuilt server for your commit (Linux x64, Apple Silicon macOS,
+  Windows x64) and needs nothing else. Intel Macs build from source.
 - Only when no prebuilt release fits, the installer builds from source and needs a C toolchain
   and Rust:
   - macOS: Xcode Command Line Tools (`xcode-select --install`).
@@ -140,7 +140,7 @@ If the repo is gone, this is everything the installer adds:
 ## Releases
 
 Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it
-builds Linux x64, macOS arm64, macOS x64 and Windows x64, and publishes a release whose tag and
+builds Linux x64, macOS arm64 and Windows x64, and publishes a release whose tag and
 title are the commit SHA. A release appears about 20 to 30 minutes after the push; installing
 that commit before then builds from source. On a private repo, macOS runner minutes count ten
 times against the Actions quota.

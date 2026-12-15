@@ -108,7 +108,6 @@ fetch_prebuilt() {
   case "$os/$(uname -m)" in
     Linux/x86_64) target=linux-x64 ;;
     Darwin/arm64) target=darwin-arm64 ;;
-    Darwin/x86_64) target=darwin-x64 ;;
     *) say "No prebuilt release for $os $(uname -m); building from source"; return 1 ;;
   esac
   commit=$(git -C "$repo_dir" rev-parse HEAD 2>/dev/null) \
