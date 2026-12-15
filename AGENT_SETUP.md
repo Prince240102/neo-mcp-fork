@@ -20,15 +20,18 @@ modify the browser. Repo: <REPO_URL>
    - Mode: "alongside" (default; keeps Neo's own browseros-neo MCP entry and adds neo-mcp-fork)
      or "fork-only" (agents use only neo-mcp-fork).
    - Which agents to register: claude, codex, cursor (default: all that are installed).
-3. Check prerequisites: Git; macOS: Xcode Command Line Tools; Linux: a C toolchain
-   (build-essential or equivalent) and python3; Windows: Visual Studio 2022 C++ Build Tools.
-   Rust is installed by the installer if missing. If anything needs sudo, winget or a system
-   package manager, show me the exact command and wait for my yes.
+3. Check prerequisites: Git, and the GitHub CLI signed in (`gh auth status`) with access to
+   the repo; on macOS/Linux also python3. With gh, the installer downloads the prebuilt server
+   for the cloned commit and needs no build tools. It prints whether it used a prebuilt release
+   or is building from source. Only for a source build: macOS needs Xcode Command Line Tools,
+   Linux a C toolchain (build-essential or equivalent), Windows Visual Studio 2022 C++ Build
+   Tools; Rust is installed by the installer if missing. If anything needs sudo, winget or a
+   system package manager, show me the exact command and wait for my yes.
 4. Clone the repo to ~/neo-mcp-fork (or a folder I name) and run the installer from it:
    - macOS/Linux: ./install.sh --mode <mode> --agents <list> --yes
    - Windows: powershell -ExecutionPolicy Bypass -File .\install.ps1 -Mode <mode> -Agents <list> -Yes
-   The first build takes about 10 minutes; wait for it to finish. If it fails, show me the last
-   30 lines of output and stop.
+   A prebuilt install takes seconds; a source build takes about 10 minutes, so wait for it to
+   finish. If it fails, show me the last 30 lines of output and stop.
 5. Verify, and show me the results:
    - The installer printed "Server is up at http://127.0.0.1:9434/mcp".
    - The login service is running: `systemctl --user status neo-mcp-fork` (Linux),

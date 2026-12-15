@@ -73,10 +73,13 @@ case $os in
 esac
 url="http://127.0.0.1:$port/mcp"
 
-check_prereqs() {
-  has git || die "Git is required"
+check_runtime() {
   has curl || die "curl is required"
   has python3 || die "python3 is required (macOS: xcode-select --install; Linux: your package manager)"
+}
+
+check_build_tools() {
+  has git || die "Git is required"
   if [[ $os == Darwin ]]; then
     xcode-select -p >/dev/null 2>&1 || die "Xcode Command Line Tools are required: xcode-select --install"
   else
@@ -94,6 +97,43 @@ check_prereqs() {
     # shellcheck source=/dev/null
     source "$HOME/.cargo/env"
   fi
+}
+
+# Uses the release that CI published for this checkout's commit (tagged with its SHA) when one
+# exists for this OS, so no build tools are needed. Returns 1, saying why, to fall back to a source
+# build: no release yet, an unsupported platform, local patch changes, or no signed-in gh.
+prebuilt=
+fetch_prebuilt() {
+  local target commit slug
+  case "$os/$(uname -m)" in
+    Linux/x86_64) target=linux-x64 ;;
+    Darwin/arm64) target=darwin-arm64 ;;
+    Darwin/x86_64) target=darwin-x64 ;;
+    *) say "No prebuilt release for $os $(uname -m); building from source"; return 1 ;;
+  esac
+  commit=$(git -C "$repo_dir" rev-parse HEAD 2>/dev/null) \
+    || { say "Not a git checkout; building from source"; return 1; }
+  if [[ -n "$(git -C "$repo_dir" status --porcelain -- patches upstream.env)" ]]; then
+    say "patches/ or upstream.env has local changes; building from source"
+    return 1
+  fi
+  slug=$(git -C "$repo_dir" remote get-url origin 2>/dev/null \
+    | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
+  [[ -n $slug ]] || { say "No GitHub remote; building from source"; return 1; }
+  if ! has gh || ! gh auth status >/dev/null 2>&1; then
+    say "GitHub CLI (gh) is missing or not signed in, so releases cannot be checked; building from source"
+    return 1
+  fi
+  prebuilt=$(mktemp -d)
+  if gh release download "$commit" -R "$slug" -p "$NAME-$target.tar.gz" -D "$prebuilt" >/dev/null 2>&1 \
+    && tar -xzf "$prebuilt/$NAME-$target.tar.gz" -C "$prebuilt"; then
+    say "Using the prebuilt release for commit ${commit:0:12} ($target)"
+    return 0
+  fi
+  rm -rf "$prebuilt"
+  prebuilt=
+  say "No prebuilt release for commit ${commit:0:12} ($target) yet; building from source"
+  return 1
 }
 
 # Fetches exactly the pinned commit (shallow) and applies our patches on top. LFS smudging is
@@ -224,20 +264,28 @@ wait_for_server() {
   fi
 }
 
-check_prereqs
-src="$data/src/BrowserOS"
-build "$src"
-binary="${CARGO_TARGET_DIR:-$src/packages/browseros-agent/target}/release/browseros-claw-server-rs"
-"$binary" --version >/dev/null || die "build produced no runnable binary at $binary"
+check_runtime
+if fetch_prebuilt; then
+  binary="$prebuilt/$NAME"
+  resources="$prebuilt/resources"
+else
+  check_build_tools
+  src="$data/src/BrowserOS"
+  build "$src"
+  binary="${CARGO_TARGET_DIR:-$src/packages/browseros-agent/target}/release/browseros-claw-server-rs"
+  resources="$src/packages/browseros-agent/resources"
+fi
+"$binary" --version >/dev/null || die "no runnable server binary at $binary"
 
 stop_service
 mkdir -p "$data/bin" "$data/state"
 # Copy then rename, so a binary still running from an earlier install is never written in place.
 cp "$binary" "$data/bin/$NAME.new" && mv -f "$data/bin/$NAME.new" "$data/bin/$NAME"
-rm -rf "$data/resources" && cp -R "$src/packages/browseros-agent/resources" "$data/resources"
+rm -rf "$data/resources" && cp -R "$resources" "$data/resources"
 cp "$repo_dir/lib/serve.sh" "$data/serve.sh" && chmod +x "$data/serve.sh"
 printf 'PORT=%s\nMODE=%s\nBROWSEROS_COMMIT=%s\n' "$port" "$mode" "$BROWSEROS_COMMIT" >"$data/install.env"
 [[ $keep_src == 1 ]] || rm -rf "$data/src"
+[[ -n $prebuilt ]] && rm -rf "$prebuilt"
 say "Installed $NAME $("$data/bin/$NAME" --version) to $data"
 
 [[ $service == 1 ]] && install_service

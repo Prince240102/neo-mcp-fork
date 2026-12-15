@@ -24,12 +24,16 @@ page, and an agent that picks nothing stays in Default.
 ## Requirements
 
 - BrowserOS neo installed and opened at least once (0.51.1.3 or newer).
-- Git, plus a C toolchain and Rust to build the server:
+- Git, and the GitHub CLI signed in with access to this repo (`gh auth login`). With it, the
+  installer downloads the prebuilt server for your commit (Linux x64, macOS arm64 and x64,
+  Windows x64) and needs nothing else.
+- Only when no prebuilt release fits, the installer builds from source and needs a C toolchain
+  and Rust:
   - macOS: Xcode Command Line Tools (`xcode-select --install`).
   - Linux: `build-essential` (Debian/Ubuntu), `Development Tools` (Fedora) or `base-devel` (Arch); `python3`.
   - Windows: Visual Studio 2022 C++ Build Tools; CMake recommended.
   - Rust: the installer offers to install it with rustup (winget on Windows).
-- About 3 GB free during the build. The first build takes around 10 minutes.
+- A source build needs about 3 GB free and takes around 10 minutes.
 
 ## Install
 
@@ -51,8 +55,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1   # Windows
 
 The installer:
 
-1. Fetches the BrowserOS commit pinned in [`upstream.env`](upstream.env) and applies `patches/`.
-2. Builds the server and installs it to `~/.local/share/neo-mcp-fork` (Linux),
+1. Looks for the release built for this checkout's commit (tagged with the commit SHA) and
+   downloads it with `gh`. If there is none for your OS yet, it says so, fetches the BrowserOS
+   commit pinned in [`upstream.env`](upstream.env), applies `patches/` and builds from source.
+2. Installs the server to `~/.local/share/neo-mcp-fork` (Linux),
    `~/Library/Application Support/neo-mcp-fork` (macOS) or `%LOCALAPPDATA%\neo-mcp-fork` (Windows).
 3. Starts it at login: a systemd user unit, a launchd agent or a scheduled task.
 4. Registers `neo-mcp-fork` (`http://127.0.0.1:9434/mcp`) with Claude Code (user scope), Codex
@@ -130,6 +136,14 @@ If the repo is gone, this is everything the installer adds:
 | Claude Code | `claude mcp remove -s user neo-mcp-fork` |
 | Codex | `codex mcp remove neo-mcp-fork` |
 | Cursor | Delete the `neo-mcp-fork` key from `~/.cursor/mcp.json` (the file before install is saved as `mcp.json.bak`) |
+
+## Releases
+
+Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it
+builds Linux x64, macOS arm64, macOS x64 and Windows x64, and publishes a release whose tag and
+title are the commit SHA. A release appears about 20 to 30 minutes after the push; installing
+that commit before then builds from source. On a private repo, macOS runner minutes count ten
+times against the Actions quota.
 
 ## Updating upstream
 

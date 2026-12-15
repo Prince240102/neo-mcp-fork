@@ -1,0 +1,87 @@
+# Every push to main builds the patched server for each supported OS and publishes a release
+# tagged with the commit SHA. install.sh / install.ps1 download the release matching their
+# checkout's HEAD when it exists, and build from source otherwise.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-latest, rust_target: x86_64-unknown-linux-gnu }
+          - { target: darwin-arm64, os: macos-latest, rust_target: aarch64-apple-darwin }
+          - { target: darwin-x64, os: macos-latest, rust_target: x86_64-apple-darwin }
+          - { target: windows-x64, os: windows-latest, rust_target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch BrowserOS and apply patches
+        run: |
+          source upstream.env
+          git init -q src
+          git -C src config core.longpaths true
+          git -C src config core.autocrlf false
+          GIT_LFS_SKIP_SMUDGE=1 git -C src fetch -q --depth 1 "$BROWSEROS_REPO" "$BROWSEROS_COMMIT"
+          GIT_LFS_SKIP_SMUDGE=1 git -C src -c advice.detachedHead=false checkout -q "$BROWSEROS_COMMIT"
+          for patch in patches/*.patch; do git -C src apply "$patch"; done
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/packages/browseros-agent -> target
+          key: ${{ matrix.target }}
+
+      - name: Build
+        working-directory: src/packages/browseros-agent
+        run: |
+          rustup target add ${{ matrix.rust_target }}
+          cargo build --release --locked -p claw-server --target ${{ matrix.rust_target }}
+
+      # One archive per OS: the binary plus the small resources folder the server reads.
+      - name: Package
+        run: |
+          ext=$([[ "${{ runner.os }}" == Windows ]] && echo .exe || true)
+          mkdir -p pkg dist
+          cp "src/packages/browseros-agent/target/${{ matrix.rust_target }}/release/browseros-claw-server-rs$ext" "pkg/neo-mcp-fork$ext"
+          cp -R src/packages/browseros-agent/resources pkg/resources
+          tar -czf "dist/neo-mcp-fork-${{ matrix.target }}.tar.gz" -C pkg .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/
+
+  release:
+    needs: build
+    # Publish whatever built: a target that failed falls back to a source build at install time.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release ${{ github.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls dist/*.tar.gz
+          if gh release view "$GITHUB_SHA" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_SHA" dist/*.tar.gz --clobber
+          else
+            gh release create "$GITHUB_SHA" dist/*.tar.gz --target "$GITHUB_SHA" --title "$GITHUB_SHA" \
+              --notes "neo-mcp-fork built from commit $GITHUB_SHA."
+          fi
