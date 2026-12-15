@@ -1,0 +1,4 @@
+# The patch must keep LF endings to apply to upstream, even in Windows checkouts that
+# convert line endings (actions/checkout on windows-latest, Git for Windows defaults).
+*.patch -text
+*.sh text eol=lf
