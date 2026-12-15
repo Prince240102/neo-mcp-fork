@@ -1,0 +1,31 @@
+diff --git a/packages/browseros-agent/apps/claw-server/src/app.rs b/packages/browseros-agent/apps/claw-server/src/app.rs
+index 32dee32..65cc199 100644
+--- a/packages/browseros-agent/apps/claw-server/src/app.rs
++++ b/packages/browseros-agent/apps/claw-server/src/app.rs
+@@ -401,19 +401,15 @@ impl AppState {
+         self.ultrafast.is_on() && !self.config.mode.is_hosted()
+     }
+ 
+-    /// Native features the plan keeps from agents on this computer. Choosing a browser profile
+-    /// comes with ultrafast for regular users, so without it every task stays in the original
+-    /// Default profile; hosted servers keep profile choice whatever the plan. Read per call, so
+-    /// a plan change applies from the next call, and connected agents hear about it through the
+-    /// same tool-list change that ultrafast sends.
++    /// Native features the plan keeps from agents on this computer.
++    ///
++    /// Server-only spike fork: upstream withholds profile targeting on Free desktop computers
++    /// (#3878). This fork withholds nothing, so discovery, instructions, dispatch and `run` all
++    /// treat profile choice the way hosted mode or ultrafast does. The native browser still
++    /// gates the feature by version through `NativeCapabilities`.
+     #[must_use]
+     pub fn withheld_features(&self) -> browseros_core::WithheldFeatures {
+-        if self.config.mode.is_hosted() || self.ultrafast.is_on() {
+-            browseros_core::WithheldFeatures::none()
+-        } else {
+-            browseros_core::WithheldFeatures::none()
+-                .with(browseros_core::NativeFeature::ProfileTargeting)
+-        }
++        browseros_core::WithheldFeatures::none()
+     }
+ 
+     /// Follows the plan: ultrafast is on while it includes it. When that changes, SKILL.md files
