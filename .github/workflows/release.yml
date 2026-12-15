@@ -18,8 +18,8 @@ jobs:
       matrix:
         include:
           - { target: linux-x64, os: ubuntu-latest, rust_target: x86_64-unknown-linux-gnu }
-          - { target: darwin-arm64, os: macos-latest, rust_target: aarch64-apple-darwin }
-          - { target: darwin-x64, os: macos-latest, rust_target: x86_64-apple-darwin }
+          - { target: darwin-arm64, os: macos-latest, rust_target: aarch64-apple-darwin, macos_min: "11.0" }
+          - { target: darwin-x64, os: macos-latest, rust_target: x86_64-apple-darwin, macos_min: "10.12" }
           - { target: windows-x64, os: windows-latest, rust_target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     defaults:
@@ -36,7 +36,7 @@ jobs:
           git -C src config core.autocrlf false
           GIT_LFS_SKIP_SMUDGE=1 git -C src fetch -q --depth 1 "$BROWSEROS_REPO" "$BROWSEROS_COMMIT"
           GIT_LFS_SKIP_SMUDGE=1 git -C src -c advice.detachedHead=false checkout -q "$BROWSEROS_COMMIT"
-          for patch in patches/*.patch; do git -C src apply "$patch"; done
+          for patch in patches/*.patch; do git -C src apply "$PWD/$patch"; done
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -45,7 +45,11 @@ jobs:
 
       - name: Build
         working-directory: src/packages/browseros-agent
+        env:
+          MACOS_MIN: ${{ matrix.macos_min }}
         run: |
+          # Same minimum macOS versions as upstream's release build.
+          if [[ -n "$MACOS_MIN" ]]; then export MACOSX_DEPLOYMENT_TARGET=$MACOS_MIN; fi
           rustup target add ${{ matrix.rust_target }}
           cargo build --release --locked -p claw-server --target ${{ matrix.rust_target }}
 
